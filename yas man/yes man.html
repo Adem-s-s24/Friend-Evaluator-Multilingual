@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Friend Evaluator — Multilingual</title>
+  <style>
+    :root{--bg:#f6f7fb;--card:#ffffff;--muted:#6b7280}
+    *{box-sizing:border-box}
+    body{font-family:Inter,system-ui,Arial,sans-serif;margin:0;background:var(--bg);color:#0f172a}
+    .wrap{max-width:880px;margin:28px auto;padding:20px}
+    .card{background:var(--card);border-radius:14px;padding:18px;box-shadow:0 6px 24px rgba(15,23,42,0.06)}
+    h1{margin:0 0 8px;font-size:20px}
+    p.lead{margin:0 0 14px;color:var(--muted)}
+    label{display:block;font-size:13px;margin-bottom:6px}
+    input[type=text],textarea,select{width:100%;padding:10px;border-radius:8px;border:1px solid #e6e9ef;font-size:14px}
+    textarea{resize:vertical}
+    .row{display:flex;gap:10px}
+    .btn{padding:8px 12px;border-radius:8px;border:0;background:#0b74ff;color:#fff;cursor:pointer}
+    .btn.ghost{background:transparent;border:1px solid #e6e9ef;color:#0f172a}
+    .small{font-size:13px;color:var(--muted)}
+    .linkbox{background:#f3f4f6;padding:10px;border-radius:8px;word-break:break-all}
+    .questions{margin-top:12px}
+    .question{padding:10px;border-radius:8px;border:1px dashed #e6e9ef;margin-bottom:8px}
+    .stars button{background:none;border:0;font-size:20px;cursor:pointer;padding:2px}
+    .stars button.dim{opacity:0.35}
+    .responses{margin-top:12px}
+    .response-card{padding:10px;border-radius:8px;border:1px solid #eef2ff;margin-bottom:8px}
+    .flex-between{display:flex;justify-content:space-between;align-items:center}
+    .muted{color:var(--muted)}
+    pre{white-space:pre-wrap;background:#0b1220;color:#fff;padding:8px;border-radius:8px}
+    @media (max-width:620px){.row{flex-direction:column}}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <div style="display:flex;gap:12px;align-items:center;margin-bottom:12px">
+        <h1 id="ui_title">Friend Evaluator — Multilingual</h1>
+        <div style="margin-left:auto;width:220px">
+          <label id="ui_langlabel">Language</label>
+          <select id="langSelect">
+            <option value="en">English</option>
+            <option value="ar">العربية</option>
+            <option value="fr">Français</option>
+            <option value="ja">日本語</option>
+          </select>
+        </div>
+      </div>
+
+      <p class="lead" id="ui_lead">Create a short questionnaire, share a link with a friend (open on their phone). They fill it and export an encoded response string which they send back to you. Paste/import responses to compare.</p>
+
+      <div id="app">
+        <!-- Creator UI -->
+        <div id="creator">
+          <label id="lbl_creatorName">Your name (optional)</label>
+          <input id="creatorName" placeholder="e.g. Ahmed" />
+
+          <label style="margin-top:10px" id="lbl_questions">Questions (separate with a vertical bar: | )</label>
+          <textarea id="questionText" rows="3">Honesty | Kindness | Respect | Reliability | Hobbies (free text)</textarea>
+
+          <div style="margin-top:10px" class="row">
+            <button class="btn" id="generateBtn">Generate share link</button>
+            <button class="btn ghost" id="importBtn">Import a response</button>
+          </div>
+        </div>
+
+        <!-- Ready (link shown) -->
+        <div id="ready" style="display:none;margin-top:12px">
+          <div class="small" id="ui_sharetext">Share this link (open it in your friend's browser):</div>
+          <div class="linkbox" id="generatedLink"></div>
+          <div style="margin-top:8px" class="row">
+            <button class="btn" id="copyLink">Copy link</button>
+            <button class="btn ghost" id="backCreator">Back</button>
+          </div>
+          <p class="small" style="margin-top:8px" id="ui_instructions">When they open it, they'll fill and press "Export response" to copy an encoded string. Ask them to send you that string and then use "Import a response" to paste it here.</p>
+        </div>
+
+        <!-- Taker UI -->
+        <div id="taker" style="display:none;margin-top:12px">
+          <div class="flex-between"><strong id="surveyTitle">Survey</strong><span class="muted" id="surveyAuthor"></span></div>
+          <div style="margin-top:8px"><label id="lbl_takerName">Your name</label><input id="takerName" placeholder="Your name" /></div>
+          <div class="questions" id="questionsContainer"></div>
+          <div class="row" style="margin-top:8px">
+            <button class="btn" id="exportResp">Export response</button>
+            <button class="btn ghost" id="cancelTake">Cancel</button>
+          </div>
+        </div>
+
+        <!-- Import/Compare -->
+        <div id="importPanel" style="display:none;margin-top:12px">
+          <label id="lbl_paste">Paste encoded response string here</label>
+          <textarea id="importText" rows="4"></textarea>
+          <div style="margin-top:8px" class="row"><button class="btn" id="doImport">Import</button><button class="btn ghost" id="closeImport">Close</button></div>
+          <div id="importResult" style="margin-top:10px"></div>
+        </div>
+
+        <!-- Comparison area -->
+        <div id="compareArea" style="display:none;margin-top:12px">
+          <div class="flex-between"><strong id="ui_imported">Imported responses</strong><button class="btn ghost" id="clearImported">Clear</button></div>
+          <div id="responsesList" class="responses"></div>
+          <div id="summary" style="margin-top:10px"></div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Translations for UI strings (extend for more languages)
+    const TRANSLATIONS = {
+      en: {
+        title: 'Friend Evaluator — Multilingual',
+        lead: 'Create a short questionnaire, share a link with a friend (open on their phone). They fill it and export an encoded response string which they send back to you. Paste/import responses to compare.',
+        creatorName: 'Your name (optional)',
+        questions: 'Questions (separate with a vertical bar: | )',
+        generate: 'Generate share link',
+        import: 'Import a response',
+        sharetext: 'Share this link (open it in your friend\'s browser):',
+        instructions: 'When they open it, they\'ll fill and press "Export response" to copy an encoded string. Ask them to send you that string and then use "Import a response" to paste it here.',
+        takerName: 'Your name',
+        exportResp: 'Export response',
+        cancel: 'Cancel',
+        paste: 'Paste encoded response string here',
+        imported: 'Imported responses',
+        languageLabel: 'Language'
+      },
+      ar: {
+        title: 'مقيّم الأصدقاء — متعدد اللغات',
+        lead: 'أنشئ استبيانًا قصيرًا، ارسل رابطًا لصديق (يفتحه على هاتفه). يملأه ثم يصدّر سلسلة مشفرة يرسلها لك. الصق/استورد الردود للمقارنة.',
+        creatorName: 'اسمك (اختياري)',
+        questions: 'الأسئلة (فصل بين كل سؤال و آخر باستخدام | )',
+        generate: 'إنشاء رابط المشاركة',
+        import: 'استيراد رد',
+        sharetext: 'شارك هذا الرابط (افتحه في متصفح صديقك):',
+        instructions: 'عند فتحه سيملأ الاستبيان ويضغط "تصدير الرد" لنسخ سلسلة مشفرة. أطلب منه إرسالها لك ثم استخدم "استيراد رد" للصقها هنا.',
+        takerName: 'اسمك',
+        exportResp: 'تصدير الرد',
+        cancel: 'إلغاء',
+        paste: 'الصق هنا السلسلة المشفرة',
+        imported: 'الردود المستوردة',
+        languageLabel: 'اللغة'
+      },
+      fr: {
+        title: 'Évaluateur d\'amis — Multilingue',
+        lead: 'Créez un court questionnaire, partagez un lien avec un ami (ouvert sur son téléphone). Il le remplit et exporte une chaîne encodée qu\'il vous envoie. Collez/importez les réponses pour comparer.',
+        creatorName: "Votre nom (optionnel)",
+        questions: 'Questions (séparées par | )',
+        generate: 'Générer le lien',
+        import: 'Importer une réponse',
+        sharetext: 'Partagez ce lien (ouvrez-le dans le navigateur de votre ami):',
+        instructions: 'Lorsqu\'il l\'ouvre, il remplira et appuiera sur "Exporter la réponse" pour copier une chaîne encodée. Demandez-lui de vous l\'envoyer puis utilisez "Importer une réponse" pour la coller ici.',
+        takerName: 'Votre nom',
+        exportResp: 'Exporter la réponse',
+        cancel: 'Annuler',
+        paste: 'Collez la chaîne encodée ici',
+        imported: 'Réponses importées',
+        languageLabel: 'Langue'
+      },
+      ja: {
+        title: 'フレンド評価 — 多言語対応',
+        lead: '短いアンケートを作成し、友達にリンクを共有（携帯で開く）。友達は記入して暗号化された回答文字列をエクスポートして送信します。貼り付け/インポートして比較できます。',
+        creatorName: 'あなたの名前（任意）',
+        questions: '質問（| で区切ってください）',
+        generate: '共有リンクを生成',
+        import: '回答をインポート',
+        sharetext: 'このリンクを共有（友達のブラウザで開いてください）:',
+        instructions: '開くと、回答を記入して「回答をエクスポート」を押し、暗号化された文字列をコピーします。それをあなたに送ってもらい、「回答をインポート」でここに貼り付けてください。',
+        takerName: 'あなたの名前',
+        exportResp: '回答をエクスポート',
+        cancel: 'キャンセル',
+        paste: 'ここに暗号化された文字列を貼り付けてください',
+        imported: 'インポートされた回答',
+        languageLabel: '言語'
+      }
+    };
+
+    // Simple i18n helper
+    function t(key){
+      const lang = localLang || 'en';
+      return (TRANSLATIONS[lang] && TRANSLATIONS[lang][key]) || TRANSLATIONS['en'][key] || key;
+    }
+
+    // DOM refs
+    const uiTitle = document.getElementById('ui_title');
+    const uiLead = document.getElementById('ui_lead');
+    const langSelect = document.getElementById('langSelect');
+
+    const lblCreator = document.getElementById('lbl_creatorName');
+    const lblQuestions = document.getElementById('lbl_questions');
+    const generateBtn = document.getElementById('generateBtn');
+    const importBtn = document.getElementById('importBtn');
+    const ready = document.getElementById('ready');
+    const generatedLink = document.getElementById('generatedLink');
+    const copyLink = document.getElementById('copyLink');
+    const backCreator = document.getElementById('backCreator');
+
+    const taker = document.getElementById('taker');
+    const surveyTitle = document.getElementById('surveyTitle');
+    const surveyAuthor = document.getElementById('surveyAuthor');
+    const questionsContainer = document.getElementById('questionsContainer');
+    const lblTakerName = document.getElementById('lbl_takerName');
+    const exportResp = document.getElementById('exportResp');
+    const cancelTake = document.getElementById('cancelTake');
+
+    const importPanel = document.getElementById('importPanel');
+    const importText = document.getElementById('importText');
+    const doImport = document.getElementById('doImport');
+    const closeImport = document.getElementById('closeImport');
+    const importResult = document.getElementById('importResult');
+
+    const compareArea = document.getElementById('compareArea');
+    const responsesList = document.getElementById('responsesList');
+    const summary = document.getElementById('summary');
+    const clearImported = document.getElementById('clearImported');
+
+    let currentSurvey = null;
+    let answers = [];
+    let imported = [];
+    let localLang = localStorage.getItem('fe_lang') || 'en';
+
+    // initialize language selector
+    langSelect.value = localLang;
+    langSelect.addEventListener('change', ()=>{localLang = langSelect.value; localStorage.setItem('fe_lang', localLang); applyTranslations();});
+
+    function applyTranslations(){
+      uiTitle.textContent = t('title');
+      uiLead.textContent = t('lead');
+      lblCreator.textContent = t('creatorName');
+      lblQuestions.textContent = t('questions');
+      generateBtn.textContent = t('generate');
+      importBtn.textContent = t('import');
+      document.getElementById('ui_sharetext').textContent = t('sharetext');
+      document.getElementById('ui_instructions').textContent = t('instructions');
+      document.getElementById('lbl_paste').textContent = t('paste');
+      document.getElementById('ui_imported').textContent = t('imported');
+      lblTakerName.textContent = t('takerName');
+      exportResp.textContent = t('exportResp');
+      cancelTake.textContent = t('cancel');
+      document.getElementById('ui_langlabel').textContent = t('languageLabel');
+
+      // placeholder translations
+      document.getElementById('creatorName').placeholder = (localLang === 'ar') ? 'مثال: أحمد' : (localLang === 'fr' ? 'ex: Ahmed' : (localLang === 'ja' ? '例: たろう' : 'e.g. Ahmed'));
+      document.getElementById('takerName').placeholder = (localLang === 'ar') ? 'اسمك' : (localLang === 'fr' ? 'Votre nom' : (localLang === 'ja' ? 'あなたの名前' : 'Your name'));
+
+      // adjust direction for Arabic
+      if(localLang === 'ar'){
+        document.documentElement.dir = 'rtl';
+        document.body.style.textAlign = 'right';
+      } else {
+        document.documentElement.dir = 'ltr';
+        document.body.style.textAlign = 'left';
+      }
+    }
+
+    applyTranslations();
+
+    // Simple encode/decode using base64 of JSON (URL-safe)
+    function encode(obj){return btoa(unescape(encodeURIComponent(JSON.stringify(obj))))}
+    function decode(str){try{return JSON.parse(decodeURIComponent(escape(atob(str))))}catch(e){return null}}
+
+    // Create survey link
+    generateBtn.addEventListener('click', ()=>{
+      const qText = document.getElementById('questionText').value;
+      const qs = qText.split('|').map(s=>s.trim()).filter(Boolean);
+      if(!qs.length){alert(t('questions') + ' — ' + (TRANSLATIONS[localLang]?.questions || 'Add at least one question'));return}
+      const id = Math.random().toString(36).slice(2,9);
+      const obj = {id, creator: document.getElementById('creatorName').value||'', lang: localLang, questions: qs, createdAt: Date.now()};
+      const payload = encode(obj);
+      const url = window.location.origin + window.location.pathname + '?survey=' + payload;
+      generatedLink.textContent = url;
+      ready.style.display='block';
+      document.getElementById('creator').style.display='none';
+      currentSurvey = obj;
+    })
+
+    document.getElementById('copyLink').addEventListener('click', ()=>{navigator.clipboard.writeText(generatedLink.textContent).then(()=>alert('Link copied to clipboard'))})
+    document.getElementById('backCreator').addEventListener('click', ()=>{ready.style.display='none';document.getElementById('creator').style.display='block'})
+
+    // If page loaded with ?survey=..., enter taker mode
+    function loadSurveyFromUrl(){
+      const params = new URLSearchParams(window.location.search);
+      const s = params.get('survey');
+      if(!s) return null;
+      return decode(s);
+    }
+
+    function buildTakerUI(survey){
+      currentSurvey = survey;
+      // if survey included a language, switch UI to that language for taker
+      if(survey.lang){localLang = survey.lang; langSelect.value = localLang; applyTranslations();}
+
+      surveyTitle.textContent = t('title');
+      surveyAuthor.textContent = survey.creator ? 'by ' + survey.creator : '';
+      questionsContainer.innerHTML = '';
+      answers = survey.questions.map(q=>({question:q,rating:0,comment:''}));
+      survey.questions.forEach((q,idx)=>{
+        const qdiv = document.createElement('div'); qdiv.className='question';
+        const qlabel = document.createElement('div'); qlabel.textContent = q; qlabel.style.fontWeight='600';
+        const stars = document.createElement('div'); stars.className='stars';
+        for(let i=1;i<=5;i++){
+          const b = document.createElement('button'); b.innerHTML='★'; b.dataset.i=i;
+          b.addEventListener('click',(()=>{
+            const n=i; return ()=>{answers[idx].rating = n; renderStars(stars,idx)}
+          })())
+          stars.appendChild(b)
+        }
+        const comment = document.createElement('textarea'); comment.rows=2; comment.placeholder=t('instructions') || ''; comment.style.marginTop='8px'; comment.addEventListener('input',e=>answers[idx].comment=e.target.value)
+        qdiv.appendChild(qlabel); qdiv.appendChild(stars); qdiv.appendChild(comment);
+        questionsContainer.appendChild(qdiv);
+        renderStars(stars,idx);
+      })
+      document.getElementById('creator').style.display='none';
+      ready.style.display='none';
+      importPanel.style.display='none';
+      compareArea.style.display='none';
+      taker.style.display='block';
+    }
+
+    function renderStars(container, idx){
+      const buttons = container.querySelectorAll('button');
+      buttons.forEach(b=>{const n=+b.dataset.i; if(answers[idx].rating>=n){b.classList.remove('dim')}else{b.classList.add('dim')}})
+    }
+
+    const surveyFromUrl = loadSurveyFromUrl();
+    if(surveyFromUrl){buildTakerUI(surveyFromUrl)}
+
+    exportResp.addEventListener('click', ()=>{
+      const name = document.getElementById('takerName').value.trim();
+      if(!name) return alert(t('takerName') + ' — ' + (localLang==='ar' ? 'أدخل اسمك' : 'Enter your name'));
+      const resp = {surveyId: currentSurvey.id, takerName: name, lang: localLang, answers, takenAt: Date.now()};
+      const pack = encode(resp);
+      prompt(t('exportResp') + ' — ' + (localLang==='ar' ? 'انسخ هذه السلسلة' : 'Copy this encoded response and send it back to the survey creator:'), pack);
+    })
+
+    cancelTake.addEventListener('click', ()=>{taker.style.display='none';document.getElementById('creator').style.display='block'})
+
+    // Import flow
+    importBtn.addEventListener('click', ()=>{importPanel.style.display='block';importResult.innerHTML='';document.getElementById('creator').style.display='none'})
+    closeImport.addEventListener('click', ()=>{importPanel.style.display='none';document.getElementById('creator').style.display='block'})
+
+    doImport.addEventListener('click', ()=>{
+      const s = importText.value.trim(); if(!s){alert(t('paste'));return}
+      const obj = decode(s); if(!obj || !obj.surveyId){importResult.innerHTML='<div class="small">Invalid or corrupted response string</div>';return}
+      imported.push(obj);
+      renderImported();
+      importText.value='';
+      importResult.innerHTML='<div class="small">Imported — shown below.</div>';
+      importPanel.style.display='none';
+      compareArea.style.display='block';
+    })
+
+    function renderImported(){
+      responsesList.innerHTML='';
+      imported.forEach((r,idx)=>{
+        const card = document.createElement('div'); card.className='response-card';
+        const h = document.createElement('div'); h.className='flex-between';
+        const left = document.createElement('div'); left.innerHTML=`<strong>${r.takerName}</strong> <div class="small">${new Date(r.takenAt).toLocaleString()}</div>`;
+        const right = document.createElement('div'); right.innerHTML=`<div class="small">Avg: ${computeAvg(r).toFixed(2)}</div>`;
+        h.appendChild(left); h.appendChild(right);
+        card.appendChild(h);
+        // answers
+        r.answers.forEach(a=>{
+          const li = document.createElement('div'); li.style.marginTop='6px'; li.innerHTML=`<div style="font-weight:600">${a.question}</div><div class="small">Rating: ${a.rating} ${a.comment?(' — '+a.comment):''}</div>`;
+          card.appendChild(li);
+        })
+        responsesList.appendChild(card);
+      })
+      renderSummary();
+    }
+
+    function computeAvg(r){
+      const nums = r.answers.map(a=>Number(a.rating)).filter(n=>!isNaN(n)&&n>0);
+      if(!nums.length) return 0; return nums.reduce((s,x)=>s+x,0)/nums.length;
+    }
+
+    function renderSummary(){
+      if(!imported.length){summary.innerHTML='';return}
+      const avgs = imported.map(computeAvg).filter(n=>n>0);
+      const overall = avgs.length ? (avgs.reduce((s,x)=>s+x,0)/avgs.length) : 0;
+      summary.innerHTML = `<div class="card" style="padding:10px;border-radius:8px;background:#fff;border:1px solid #eef2ff">${t('imported')} ${imported.length} — overall average rating: <strong>${overall.toFixed(2)}</strong></div>`;
+    }
+
+    clearImported.addEventListener('click', ()=>{if(confirm('Clear imported responses?')){imported=[];renderImported();compareArea.style.display='none';document.getElementById('creator').style.display='block'}})
+
+    // Allow dropping a response string by query param ?resp=encoded for quick demo
+    (function loadRespFromUrl(){const p=new URLSearchParams(window.location.search);const r=p.get('resp');if(r){const obj=decode(r);if(obj){imported.push(obj);renderImported();compareArea.style.display='block';document.getElementById('creator').style.display='none'}}} )();
+
+  </script>
+</body>
+</html>
